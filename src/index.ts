@@ -97,7 +97,7 @@ export class ContextProvider<T> {
     
     // Trigger update on the provider host so it re-renders with the new value
     if ('requestUpdate' in this._host) {
-      (this._host as { requestUpdate: () => void }).requestUpdate();
+      (this._host as unknown as { requestUpdate: () => void }).requestUpdate();
     }
   }
 
@@ -177,15 +177,6 @@ export class ContextConsumer<T> {
   }
 }
 
-// Symbol for storing context metadata on elements
-const CONTEXT_PROVIDERS = Symbol('contextProviders');
-const CONTEXT_CONSUMERS = Symbol('contextConsumers');
-
-// Type for element with context storage
-interface ElementWithContext extends HTMLElement {
-  [CONTEXT_PROVIDERS]?: Map<string, ContextProvider<unknown>>;
-  [CONTEXT_CONSUMERS]?: Map<string, ContextConsumer<unknown>>;
-}
 
 /**
  * Decorator that provides a context value from a property.
@@ -200,7 +191,10 @@ interface ElementWithContext extends HTMLElement {
  * ```
  */
 export function provide<T>(context: Context<T>) {
-  return function <C extends ElementWithContext>(
+  // Use a WeakMap to store providers per element instance
+  const providerMap = new WeakMap<HTMLElement, ContextProvider<T>>();
+  
+  return function <C extends HTMLElement>(
     target: ClassAccessorDecoratorTarget<C, T>,
     _contextInfo: ClassAccessorDecoratorContext<C, T>
   ): ClassAccessorDecoratorResult<C, T> {
@@ -208,39 +202,27 @@ export function provide<T>(context: Context<T>) {
       get(this: C): T {
         // Read from the provider's current value if it exists
         // This ensures we get the latest value even when updated by consumers
-        const providers = this[CONTEXT_PROVIDERS];
-        const provider = providers?.get(context.name) as ContextProvider<T> | undefined;
+        const provider = providerMap.get(this);
         return provider?.value ?? target.get.call(this);
       },
 
       set(this: C, value: T): void {
         target.set.call(this, value);
         
-        // Initialize providers map if needed
-        if (!this[CONTEXT_PROVIDERS]) {
-          this[CONTEXT_PROVIDERS] = new Map();
-        }
-
-        let provider = this[CONTEXT_PROVIDERS].get(context.name) as ContextProvider<T> | undefined;
+        let provider = providerMap.get(this);
         
         if (!provider) {
           provider = new ContextProvider(this, context, value);
-          this[CONTEXT_PROVIDERS].set(context.name, provider as ContextProvider<unknown>);
+          providerMap.set(this, provider);
         } else {
           provider.setValue(value);
         }
       },
 
       init(this: C, value: T): T {
-        // Initialize providers map if needed
-        if (!this[CONTEXT_PROVIDERS]) {
-          this[CONTEXT_PROVIDERS] = new Map();
-        }
-
         // Create the provider with initial value
         const provider = new ContextProvider(this, context, value);
-        this[CONTEXT_PROVIDERS].set(context.name, provider as ContextProvider<unknown>);
-
+        providerMap.set(this, provider);
         return value;
       },
     };
@@ -265,20 +247,21 @@ export function provide<T>(context: Context<T>) {
  * ```
  */
 export function consume<T>(context: Context<T>) {
-  return function <C extends ElementWithContext>(
+  // Use a WeakMap to store consumers per element instance
+  const consumerMap = new WeakMap<HTMLElement, ContextConsumer<T>>();
+  
+  return function <C extends HTMLElement>(
     target: ClassAccessorDecoratorTarget<C, T | undefined>,
     _contextInfo: ClassAccessorDecoratorContext<C, T | undefined>
   ): ClassAccessorDecoratorResult<C, T | undefined> {
     return {
       get(this: C): T | undefined {
-        const consumers = this[CONTEXT_CONSUMERS];
-        const consumer = consumers?.get(context.name) as ContextConsumer<T> | undefined;
+        const consumer = consumerMap.get(this);
         return consumer?.value ?? target.get.call(this);
       },
 
       set(this: C, value: T | undefined): void {
-        const consumers = this[CONTEXT_CONSUMERS];
-        const consumer = consumers?.get(context.name) as ContextConsumer<T> | undefined;
+        const consumer = consumerMap.get(this);
         
         if (consumer) {
           // Setting the consumer's value will propagate to the provider
@@ -294,17 +277,12 @@ export function consume<T>(context: Context<T>) {
       },
 
       init(this: C, value: T | undefined): T | undefined {
-        // Initialize consumers map if needed
-        if (!this[CONTEXT_CONSUMERS]) {
-          this[CONTEXT_CONSUMERS] = new Map();
-        }
-
         // Create the consumer - need to defer until connected
         const element = this;
         
         // Use queueMicrotask to ensure element is in DOM
         queueMicrotask(() => {
-          if (!element[CONTEXT_CONSUMERS]!.has(context.name)) {
+          if (!consumerMap.has(element)) {
             const consumer = new ContextConsumer(element, context, {
               subscribe: true,
               callback: () => {
@@ -313,7 +291,7 @@ export function consume<T>(context: Context<T>) {
                 }
               },
             });
-            element[CONTEXT_CONSUMERS]!.set(context.name, consumer as ContextConsumer<unknown>);
+            consumerMap.set(element, consumer);
           }
         });
 

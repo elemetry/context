@@ -27,13 +27,6 @@ export class MyApp extends LitElement {
       font-size: 24px;
     }
 
-    .description {
-      color: #666;
-      margin: 0 0 24px 0;
-      font-size: 14px;
-      line-height: 1.5;
-    }
-
     .highlight {
       background: #f0f0ff;
       padding: 2px 6px;
@@ -48,19 +41,6 @@ export class MyApp extends LitElement {
       gap: 16px;
     }
 
-    .provider-info {
-      border-radius: 8px;
-      padding: 12px 16px;
-      font-size: 13px;
-      color: #2e7d32;
-    }
-
-    .provider-info code {
-      background: rgba(0, 0, 0, 0.1);
-      padding: 2px 4px;
-      border-radius: 3px;
-    }
-
     .parent {
       position: relative;
       border: 2px solid #4a90e2;
@@ -68,6 +48,7 @@ export class MyApp extends LitElement {
       padding: 24px;
       padding-top: 32px;
       background: #f0f7ff;
+      color: #1a1a2e;
     }
 
     .parent::before {
@@ -100,6 +81,12 @@ export class MyApp extends LitElement {
       color: #52c41a;
       letter-spacing: 0.5px;
     }
+    .parent-info {
+      color: #1a1a2e;
+      font-size: 14px;
+      font-weight: 500;
+      margin-bottom: 16px;
+    }
   `;
 
   /**
@@ -115,12 +102,15 @@ export class MyApp extends LitElement {
 
   render() {
     return html`
-    <h1>Context Decorators Demo</h1>
+    <h1>Counter Demo</h1>
     <div class="parent">
-      <div class="provider-info">
-        Parent component value: <code>{ count: ${this.counterData.count}, label: "${this.counterData.label}" }</code>
+      
+      <div class="parent-info">
+        <div>Count: ${this.counterData.count} </div>
+        <div>Label: ${this.counterData.label} </div>
       </div>
-      <div class="components">
+      
+      <div class="components">        
         <counter-display class="child"></counter-display>        
         <counter-controls class="child"></counter-controls>
       </div>

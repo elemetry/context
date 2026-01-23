@@ -36,7 +36,7 @@ export class CounterDisplay extends LitElement {
     }
 
     h2 {
-      margin: 0;
+      margin: 0 0 8px 0;
       font-size: 14px;
       color: #666;
       font-weight: 500;

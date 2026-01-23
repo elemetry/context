@@ -38,7 +38,7 @@ export class CounterControls extends LitElement {
     }
 
     h2 {
-      margin: 0;
+      margin: 0 0 8px 0;
       font-size: 14px;
       color: #666;
       font-weight: 500;
@@ -191,11 +191,7 @@ export class CounterControls extends LitElement {
 
   render() {
     return html`
-      <h2> Child components that can MODIFY the context value </h2>
-      <div class="info">
-        ✨ This child component <strong>modifies</strong> the parent's context by 
-        setting <code>this.counterData = newValue</code>
-      </div>
+      <h2> Child component that can MODIFY the context value </h2>
 
       <div class="controls">
         <button class="decrement" @click=${this._decrement}>− Decrement</button>
