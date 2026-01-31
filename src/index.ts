@@ -1,23 +1,70 @@
 /**
+ * Function to determine if a value has changed
+ */
+export type HasChangedFunction<T> = (value: T, oldValue: T) => boolean;
+
+/**
+ * Default hasChanged function using strict inequality
+ */
+export const defaultHasChanged: HasChangedFunction<unknown> = (value, oldValue) => 
+  !Object.is(value, oldValue);
+
+/**
+ * Options for creating a context
+ */
+export interface ContextOptions<T> {
+  /** Optional initial value for the context */
+  initialValue?: T;
+  /** 
+   * Function to determine if the value has changed.
+   * Defaults to using Object.is() for comparison.
+   * Return true if the value should be considered changed.
+   */
+  hasChanged?: HasChangedFunction<T>;
+}
+
+/**
  * Represents a context identifier with a name and optional initial value
  */
 export class Context<T> {
   readonly __contextType!: T; // Type brand for type inference
+  readonly hasChanged: HasChangedFunction<T>;
 
   constructor(
     public readonly name: string,
-    public readonly initialValue?: T
-  ) {}
+    public readonly initialValue?: T,
+    hasChanged?: HasChangedFunction<T>
+  ) {
+    this.hasChanged = hasChanged ?? (defaultHasChanged as HasChangedFunction<T>);
+  }
 }
 
 /**
  * Create a new context
  * @param name - Unique name for the context
- * @param initialValue - Optional initial value
+ * @param options - Optional context options (initialValue and hasChanged)
  * @returns A new Context instance
  */
-export function createContext<T>(name: string, initialValue?: T): Context<T> {
-  return new Context(name, initialValue);
+export function createContext<T>(name: string, options?: ContextOptions<T>): Context<T>;
+/**
+ * Create a new context
+ * @param name - Unique name for the context
+ * @param initialValue - Optional initial value
+ * @returns A new Context instance
+ * @deprecated Use options object instead: createContext(name, { initialValue })
+ */
+export function createContext<T>(name: string, initialValue?: T): Context<T>;
+export function createContext<T>(
+  name: string, 
+  optionsOrInitialValue?: T | ContextOptions<T>
+): Context<T> {
+  // Check if second argument is an options object or a raw initial value
+  if (optionsOrInitialValue && typeof optionsOrInitialValue === 'object' && 
+      ('initialValue' in optionsOrInitialValue || 'hasChanged' in optionsOrInitialValue)) {
+    const options = optionsOrInitialValue as ContextOptions<T>;
+    return new Context(name, options.initialValue, options.hasChanged);
+  }
+  return new Context(name, optionsOrInitialValue as T | undefined);
 }
 
 /**
@@ -69,8 +116,13 @@ export class ContextProvider<T> {
   }
 
   set value(newValue: T) {
+    const oldValue = this._value;
     this._value = newValue;
-    this._notifySubscribers();
+    
+    // Only notify if value has actually changed
+    if (this._context.hasChanged(newValue, oldValue)) {
+      this._notifySubscribers();
+    }
   }
 
   private _handleContextRequest(event: Event): void {
@@ -146,6 +198,7 @@ export class ContextConsumer<T> {
    */
   set value(newValue: T | undefined) {
     if (this._provider && newValue !== undefined) {
+      // Provider's setValue already checks hasChanged
       this._provider.setValue(newValue);
     }
   }
@@ -154,13 +207,21 @@ export class ContextConsumer<T> {
     const event = new ContextRequestEvent<T>({
       context: this._context,
       callback: (value, provider) => {
+        const oldValue = this._value;
         this._value = value;
         this._provider = provider;
-        this._callback?.(value);
         
-        // Trigger update on host if it's a Lit element
-        if ('requestUpdate' in this._host) {
-          (this._host as { requestUpdate: () => void }).requestUpdate();
+        // Only trigger callback and update if value changed (or first time)
+        const hasChanged = oldValue === undefined || 
+          this._context.hasChanged(value, oldValue);
+        
+        if (hasChanged) {
+          this._callback?.(value);
+          
+          // Trigger update on host if it's a Lit element
+          if ('requestUpdate' in this._host) {
+            (this._host as { requestUpdate: () => void }).requestUpdate();
+          }
         }
       },
       subscribe,
@@ -207,13 +268,19 @@ export function provide<T>(context: Context<T>) {
       },
 
       set(this: C, value: T): void {
+        const provider = providerMap.get(this);
+        const oldValue = provider?.value ?? target.get.call(this);
+        
+        // Only proceed if value has changed
+        if (!context.hasChanged(value, oldValue)) {
+          return;
+        }
+        
         target.set.call(this, value);
         
-        let provider = providerMap.get(this);
-        
         if (!provider) {
-          provider = new ContextProvider(this, context, value);
-          providerMap.set(this, provider);
+          const newProvider = new ContextProvider(this, context, value);
+          providerMap.set(this, newProvider);
         } else {
           provider.setValue(value);
         }
@@ -262,6 +329,16 @@ export function consume<T>(context: Context<T>) {
 
       set(this: C, value: T | undefined): void {
         const consumer = consumerMap.get(this);
+        const oldValue = consumer?.value ?? target.get.call(this);
+        
+        // Only proceed if value has changed (handle undefined case)
+        if (value !== undefined && oldValue !== undefined) {
+          if (!context.hasChanged(value, oldValue)) {
+            return;
+          }
+        } else if (value === oldValue) {
+          return;
+        }
         
         if (consumer) {
           // Setting the consumer's value will propagate to the provider
@@ -285,9 +362,13 @@ export function consume<T>(context: Context<T>) {
           if (!consumerMap.has(element)) {
             const consumer = new ContextConsumer(element, context, {
               subscribe: true,
-              callback: () => {
-                if ('requestUpdate' in element) {
-                  (element as { requestUpdate: () => void }).requestUpdate();
+              callback: (newValue) => {
+                // Only trigger update if value actually changed
+                const currentValue = target.get.call(element);
+                if (currentValue === undefined || context.hasChanged(newValue, currentValue)) {
+                  if ('requestUpdate' in element) {
+                    (element as { requestUpdate: () => void }).requestUpdate();
+                  }
                 }
               },
             });
