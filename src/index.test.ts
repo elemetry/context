@@ -34,7 +34,7 @@ describe('ContextRequestEvent', () => {
   it('should create a context request event', () => {
     const ctx = createContext<string>('test');
     const callback = () => {};
-    
+
     const event = new ContextRequestEvent({
       context: ctx,
       callback,
@@ -64,21 +64,21 @@ describe('ContextProvider', () => {
   it('should create a provider with initial value', () => {
     const ctx = createContext<number>('counter', 0);
     const provider = new ContextProvider(container, ctx, 10);
-    
+
     expect(provider.value).toBe(10);
   });
 
   it('should use context initial value if not provided', () => {
     const ctx = createContext<number>('counter', 42);
     const provider = new ContextProvider(container, ctx);
-    
+
     expect(provider.value).toBe(42);
   });
 
   it('should update value and notify subscribers', () => {
     const ctx = createContext<number>('counter', 0);
     const provider = new ContextProvider(container, ctx, 0);
-    
+
     let receivedValue = 0;
     let callCount = 0;
 
@@ -95,7 +95,7 @@ describe('ContextProvider', () => {
           callCount++;
         },
         subscribe: true,
-      })
+      }),
     );
 
     // Initial callback should have been called
@@ -127,7 +127,7 @@ describe('ContextProvider', () => {
         context: ctx,
         callback: () => {},
         subscribe: false,
-      })
+      }),
     );
 
     expect(propagated).toBe(false);
@@ -148,7 +148,7 @@ describe('ContextProvider', () => {
           callCount++;
         },
         subscribe: true,
-      })
+      }),
     );
 
     expect(callCount).toBe(1);

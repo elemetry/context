@@ -6,7 +6,7 @@ export type HasChangedFunction<T> = (value: T, oldValue: T) => boolean;
 /**
  * Default hasChanged function using strict inequality
  */
-export const defaultHasChanged: HasChangedFunction<unknown> = (value, oldValue) => 
+export const defaultHasChanged: HasChangedFunction<unknown> = (value, oldValue) =>
   !Object.is(value, oldValue);
 
 /**
@@ -15,7 +15,7 @@ export const defaultHasChanged: HasChangedFunction<unknown> = (value, oldValue) 
 export interface ContextOptions<T> {
   /** Optional initial value for the context */
   initialValue?: T;
-  /** 
+  /**
    * Function to determine if the value has changed.
    * Defaults to using Object.is() for comparison.
    * Return true if the value should be considered changed.
@@ -33,7 +33,7 @@ export class Context<T> {
   constructor(
     public readonly name: string,
     public readonly initialValue?: T,
-    hasChanged?: HasChangedFunction<T>
+    hasChanged?: HasChangedFunction<T>,
   ) {
     this.hasChanged = hasChanged ?? (defaultHasChanged as HasChangedFunction<T>);
   }
@@ -55,13 +55,16 @@ export function createContext<T>(name: string, options?: ContextOptions<T>): Con
  */
 export function createContext<T>(name: string, initialValue?: T): Context<T>;
 export function createContext<T>(
-  name: string, 
-  optionsOrInitialValue?: T | ContextOptions<T>
+  name: string,
+  optionsOrInitialValue?: T | ContextOptions<T>,
 ): Context<T> {
   // Check if second argument is an options object or a raw initial value
-  if (optionsOrInitialValue && typeof optionsOrInitialValue === 'object' && 
-      ('initialValue' in optionsOrInitialValue || 'hasChanged' in optionsOrInitialValue)) {
-    const options = optionsOrInitialValue as ContextOptions<T>;
+  if (
+    optionsOrInitialValue &&
+    typeof optionsOrInitialValue === 'object' &&
+    ('initialValue' in optionsOrInitialValue || 'hasChanged' in optionsOrInitialValue)
+  ) {
+    const options = optionsOrInitialValue;
     return new Context(name, options.initialValue, options.hasChanged);
   }
   return new Context(name, optionsOrInitialValue as T | undefined);
@@ -104,9 +107,9 @@ export class ContextProvider<T> {
   constructor(
     private _host: HTMLElement,
     private _context: Context<T>,
-    initialValue?: T
+    initialValue?: T,
   ) {
-    this._value = initialValue ?? _context.initialValue as T;
+    this._value = initialValue ?? (_context.initialValue as T);
     this._boundHandler = this._handleContextRequest.bind(this);
     this._host.addEventListener('context-request', this._boundHandler);
   }
@@ -118,7 +121,7 @@ export class ContextProvider<T> {
   set value(newValue: T) {
     const oldValue = this._value;
     this._value = newValue;
-    
+
     // Only notify if value has actually changed
     if (this._context.hasChanged(newValue, oldValue)) {
       this._notifySubscribers();
@@ -146,7 +149,7 @@ export class ContextProvider<T> {
     for (const subscription of this._subscriptions) {
       subscription.callback(this._value, this);
     }
-    
+
     // Trigger update on the provider host so it re-renders with the new value
     if ('requestUpdate' in this._host) {
       (this._host as unknown as { requestUpdate: () => void }).requestUpdate();
@@ -183,7 +186,7 @@ export class ContextConsumer<T> {
     options?: {
       subscribe?: boolean;
       callback?: (value: T) => void;
-    }
+    },
   ) {
     this._callback = options?.callback;
     this._requestContext(options?.subscribe ?? true);
@@ -210,14 +213,13 @@ export class ContextConsumer<T> {
         const oldValue = this._value;
         this._value = value;
         this._provider = provider;
-        
+
         // Only trigger callback and update if value changed (or first time)
-        const hasChanged = oldValue === undefined || 
-          this._context.hasChanged(value, oldValue);
-        
+        const hasChanged = oldValue === undefined || this._context.hasChanged(value, oldValue);
+
         if (hasChanged) {
           this._callback?.(value);
-          
+
           // Trigger update on host if it's a Lit element
           if ('requestUpdate' in this._host) {
             (this._host as { requestUpdate: () => void }).requestUpdate();
@@ -238,11 +240,10 @@ export class ContextConsumer<T> {
   }
 }
 
-
 /**
  * Decorator that provides a context value from a property.
  * The property value will be provided to descendant consumers.
- * 
+ *
  * @example
  * ```ts
  * class MyProvider extends LitElement {
@@ -254,10 +255,10 @@ export class ContextConsumer<T> {
 export function provide<T>(context: Context<T>) {
   // Use a WeakMap to store providers per element instance
   const providerMap = new WeakMap<HTMLElement, ContextProvider<T>>();
-  
+
   return function <C extends HTMLElement>(
     target: ClassAccessorDecoratorTarget<C, T>,
-    _contextInfo: ClassAccessorDecoratorContext<C, T>
+    _contextInfo: ClassAccessorDecoratorContext<C, T>,
   ): ClassAccessorDecoratorResult<C, T> {
     return {
       get(this: C): T {
@@ -270,14 +271,14 @@ export function provide<T>(context: Context<T>) {
       set(this: C, value: T): void {
         const provider = providerMap.get(this);
         const oldValue = provider?.value ?? target.get.call(this);
-        
+
         // Only proceed if value has changed
         if (!context.hasChanged(value, oldValue)) {
           return;
         }
-        
+
         target.set.call(this, value);
-        
+
         if (!provider) {
           const newProvider = new ContextProvider(this, context, value);
           providerMap.set(this, newProvider);
@@ -299,13 +300,13 @@ export function provide<T>(context: Context<T>) {
 /**
  * Decorator that consumes a context value and binds it to a property.
  * Setting the property will update the context value at the provider.
- * 
+ *
  * @example
  * ```ts
  * class MyConsumer extends LitElement {
  *   @consume(myContext)
  *   accessor data: DataType;
- *   
+ *
  *   updateData() {
  *     // This will update the value at the provider!
  *     this.data = { count: this.data.count + 1 };
@@ -316,10 +317,10 @@ export function provide<T>(context: Context<T>) {
 export function consume<T>(context: Context<T>) {
   // Use a WeakMap to store consumers per element instance
   const consumerMap = new WeakMap<HTMLElement, ContextConsumer<T>>();
-  
+
   return function <C extends HTMLElement>(
     target: ClassAccessorDecoratorTarget<C, T | undefined>,
-    _contextInfo: ClassAccessorDecoratorContext<C, T | undefined>
+    _contextInfo: ClassAccessorDecoratorContext<C, T | undefined>,
   ): ClassAccessorDecoratorResult<C, T | undefined> {
     return {
       get(this: C): T | undefined {
@@ -330,7 +331,7 @@ export function consume<T>(context: Context<T>) {
       set(this: C, value: T | undefined): void {
         const consumer = consumerMap.get(this);
         const oldValue = consumer?.value ?? target.get.call(this);
-        
+
         // Only proceed if value has changed (handle undefined case)
         if (value !== undefined && oldValue !== undefined) {
           if (!context.hasChanged(value, oldValue)) {
@@ -339,14 +340,14 @@ export function consume<T>(context: Context<T>) {
         } else if (value === oldValue) {
           return;
         }
-        
+
         if (consumer) {
           // Setting the consumer's value will propagate to the provider
           consumer.value = value;
         }
-        
+
         target.set.call(this, value);
-        
+
         // Trigger update on host if it's a Lit element
         if ('requestUpdate' in this) {
           (this as { requestUpdate: () => void }).requestUpdate();
@@ -356,7 +357,7 @@ export function consume<T>(context: Context<T>) {
       init(this: C, value: T | undefined): T | undefined {
         // Create the consumer - need to defer until connected
         const element = this;
-        
+
         // Use queueMicrotask to ensure element is in DOM
         queueMicrotask(() => {
           if (!consumerMap.has(element)) {
